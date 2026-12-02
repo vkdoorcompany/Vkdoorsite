@@ -5,7 +5,7 @@ export default function Hero() {
   const { showPinPrompt, isAdmin, setIsAdmin } = useAdmin();
 
   return (
-    <section id="top" className="relative flex min-h-[100dvh] items-center overflow-hidden bg-black">
+    <section id="top" data-nosnippet className="relative flex min-h-[100dvh] items-center overflow-hidden bg-black">
       
       <div className="relative z-10 w-full px-6 sm:px-16 pt-32 sm:pt-[clamp(6.5rem,16vh,12rem)]">
         <motion.h1 

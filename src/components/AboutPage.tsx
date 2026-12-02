@@ -4,7 +4,7 @@ import React from 'react';
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-bg">
+    <div data-nosnippet className="min-h-screen bg-bg">
       {/* Hero Section */}
       <section className="relative flex min-h-[35dvh] items-center justify-center overflow-hidden bg-black pb-12 pt-24 sm:pt-32">
         <div className="relative z-10 w-full px-4 sm:px-16 pt-8 flex flex-col items-center text-center">

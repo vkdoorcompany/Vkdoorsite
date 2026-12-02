@@ -23,7 +23,7 @@ export function Workflow() {
   ];
 
   return (
-    <section id="services" className="bg-bg py-20 sm:py-32 border-b border-divider/60 relative">
+    <section id="services" data-nosnippet className="bg-bg py-20 sm:py-32 border-b border-divider/60 relative">
       <div className="px-6 md:px-16 max-w-7xl mx-auto">
         
         {/* Typographical Header */}
@@ -121,7 +121,7 @@ export function About() {
   ];
 
   return (
-    <section id="about-us" className="bg-[#050505] text-white px-6 md:px-16 py-20 sm:py-32 overflow-hidden border-t border-zinc-800 relative">
+    <section id="about-us" data-nosnippet className="bg-[#050505] text-white px-6 md:px-16 py-20 sm:py-32 overflow-hidden border-t border-zinc-800 relative">
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"></div>
       
       <div className="max-w-7xl mx-auto flex flex-col items-center">
@@ -196,7 +196,7 @@ export function Contact() {
   };
 
   return (
-    <section id="contact-us" className="bg-white px-4 sm:px-16 py-24 sm:py-32 overflow-hidden flex justify-center border-t border-divider/50">
+    <section id="contact-us" data-nosnippet className="bg-white px-4 sm:px-16 py-24 sm:py-32 overflow-hidden flex justify-center border-t border-divider/50">
       <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }} className="max-w-xl w-full flex flex-col items-center">
         <h2 className="text-5xl sm:text-7xl font-black text-black mb-4 text-center tracking-tighter">
           Get In Touch
@@ -276,7 +276,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="bg-bg relative font-light">
+    <footer data-nosnippet className="bg-bg relative font-light">
       <div className="border-t border-divider/60 px-6 sm:px-16 py-10 flex flex-col md:flex-row gap-8 justify-between items-center z-10 relative">
         <a href="mailto:info@vkdoor.in" className="text-xl font-light text-ink hover:text-brand transition-colors">
           info@vkdoor.in

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, handleFirebaseError, OperationType } from '../firebase';
 
 interface DoorImage {
   id: string;
   url: string;
+  deleted?: boolean;
 }
 
 const DEFAULT_SLIDES: DoorImage[] = [
@@ -18,27 +19,36 @@ const DEFAULT_SLIDES: DoorImage[] = [
 ];
 
 export default function LookbookSlider() {
-  const [images, setImages] = useState<DoorImage[]>([]);
+  const [images, setImages] = useState<DoorImage[]>(DEFAULT_SLIDES);
   const [page, setPage] = useState(0);
 
   useEffect(() => {
-    const q = query(collection(db, 'lookbook_doors'), orderBy('timestamp', 'desc'), limit(6));
+    const q = query(collection(db, 'lookbook_doors'), orderBy('timestamp', 'desc'), limit(20));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs: DoorImage[] = [];
+      const customDocs: DoorImage[] = [];
+      const deletedIds = new Set<string>();
+
       snapshot.forEach(docSnap => {
         const data = docSnap.data();
-        if (data && data.id && data.url) {
-          docs.push(data as DoorImage);
+        if (data) {
+          if (data.deleted === true) {
+            deletedIds.add(data.id || docSnap.id);
+          } else if (data.id && data.url) {
+            customDocs.push(data as DoorImage);
+          }
         }
       });
-      if (docs.length > 0) {
-        setImages(docs);
-      } else {
+
+      const customIds = new Set(customDocs.map(d => d.id));
+      const activeDefaults = DEFAULT_SLIDES.filter(d => !customIds.has(d.id) && !deletedIds.has(d.id));
+      const merged = [...customDocs, ...activeDefaults].slice(0, 6);
+      setImages(merged);
+    }, (error) => {
+      try {
+        handleFirebaseError(error, OperationType.GET, 'lookbook_doors');
+      } catch {
         setImages(DEFAULT_SLIDES);
       }
-    }, (error) => {
-      console.error("Failed to load lookbook slider:", error);
-      setImages(DEFAULT_SLIDES);
     });
 
     return () => unsubscribe();
@@ -46,11 +56,12 @@ export default function LookbookSlider() {
 
   useEffect(() => {
     if (images.length === 0) return;
+    if (page >= images.length) setPage(0);
     const interval = setInterval(() => {
       setPage((prev) => (prev + 1) % images.length);
     }, 4000);
     return () => clearInterval(interval);
-  }, [images]);
+  }, [images, page]);
 
   if (images.length === 0) return null;
 
@@ -69,9 +80,9 @@ export default function LookbookSlider() {
                transition={{ type: "spring", stiffness: 300, damping: 30, opacity: { duration: 0.2 } }}
                className="flex h-full w-full"
             >
-               {images.map((img) => (
+               {images.map((img, i) => (
                  <div key={img.id} className="min-w-full h-full relative" style={{ width: '100%' }}>
-                    <ImageLoad src={img.url} alt={img.id} />
+                    <ImageLoad src={img.url} alt={img.id} priority={i === 0} />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent p-6 sm:p-12 flex flex-col justify-end">
                        <span className="text-white font-black text-2xl sm:text-4xl tracking-tighter drop-shadow-md">
                           {img.id}
@@ -96,7 +107,7 @@ export default function LookbookSlider() {
   );
 }
 
-const ImageLoad = ({ src, alt }: { src: string, alt: string }) => {
+const ImageLoad = ({ src, alt, priority = false }: { src: string, alt: string, priority?: boolean }) => {
   const [loaded, setLoaded] = useState(false);
 
   return (
@@ -107,8 +118,9 @@ const ImageLoad = ({ src, alt }: { src: string, alt: string }) => {
         onLoad={() => setLoaded(true)}
         onError={() => setLoaded(true)}
         referrerPolicy="no-referrer"
-        className={`w-full h-full object-cover sm:object-contain object-bottom sm:object-center transition-opacity duration-700 ${loaded ? 'opacity-100' : 'opacity-0'}`} 
-        loading="lazy"
+        className={`w-full h-full object-cover sm:object-contain object-bottom sm:object-center transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`} 
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
         decoding="async"
       />
       {!loaded && (

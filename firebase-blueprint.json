@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "LookbookDoor": {
+      "title": "LookbookDoor",
+      "description": "A wooden door design displayed in the VK Door lookbook and curated slider.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Human-readable door design code such as VK 101.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "url": {
+          "type": "string",
+          "description": "Direct HTTPS image URL for the door design (empty string when marking a default design as deleted).",
+          "minLength": 0,
+          "maxLength": 2048
+        },
+        "storagePath": {
+          "type": "string",
+          "description": "Legacy compatibility storage path field.",
+          "maxLength": 512
+        },
+        "timestamp": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp when the record was created or updated."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Tombstone flag when hiding a built-in default door design."
+        }
+      },
+      "required": ["id", "url", "timestamp"]
+    },
+    "MarqueeImage": {
+      "title": "MarqueeImage",
+      "description": "An image entry displayed in the homepage marquee slider.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Direct HTTPS image URL for the marquee slider.",
+          "minLength": 0,
+          "maxLength": 2048
+        },
+        "timestamp": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp when the record was created or updated."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Tombstone flag when hiding a built-in default marquee image."
+        }
+      },
+      "required": ["timestamp"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registered administrator profile keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/lookbook_doors/{doorId}": {
+      "schema": "LookbookDoor",
+      "description": "Public lookbook door catalog entries and deleted-default tombstones."
+    },
+    "/marquee_images/{marqueeId}": {
+      "schema": "MarqueeImage",
+      "description": "Public homepage marquee slider entries and deleted-default tombstones."
+    },
+    "/admins/{uid}": {
+      "schema": "AdminUser",
+      "description": "Admin authorization registry."
+    }
+  }
+}

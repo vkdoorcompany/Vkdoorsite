@@ -1,0 +1,103 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'vkdoorcompany@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidUrl(val) {
+      return val is string && val.size() <= 2048 && (val == '' || val.matches('^https?://.*'));
+    }
+
+    function isValidLookbookDoor(data) {
+      return data.keys().hasAll(['id', 'url', 'timestamp'])
+        && data.keys().hasOnly(['id', 'url', 'storagePath', 'timestamp', 'deleted'])
+        && data.id is string
+        && data.id.size() >= 1
+        && data.id.size() <= 64
+        && data.id.matches('^[a-zA-Z0-9_\\- ]+$')
+        && isValidUrl(data.url)
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 512))
+        && (data.timestamp is int || data.timestamp is float)
+        && (!('deleted' in data) || data.deleted is bool)
+        && (
+          (('deleted' in data) && data.deleted == true && data.url == '')
+          || ((!('deleted' in data) || data.deleted == false) && data.url.size() > 0)
+        );
+    }
+
+    function isValidMarqueeImage(data) {
+      return data.keys().hasAll(['timestamp'])
+        && data.keys().hasOnly(['url', 'timestamp', 'deleted'])
+        && (!('url' in data) || isValidUrl(data.url))
+        && (data.timestamp is int || data.timestamp is float)
+        && (!('deleted' in data) || data.deleted is bool)
+        && (
+          (('deleted' in data) && data.deleted == true)
+          || ('url' in data && data.url.size() > 0)
+        );
+    }
+
+    // Public catalog: Lookbook doors (contains no PII)
+    match /lookbook_doors/{doorId} {
+      allow get: if isValidId(doorId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(doorId)
+        && isValidLookbookDoor(incoming());
+      allow update: if isAdmin()
+        && isValidId(doorId)
+        && isValidLookbookDoor(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['id', 'url', 'storagePath', 'timestamp', 'deleted']);
+      allow delete: if isAdmin() && isValidId(doorId);
+    }
+
+    // Public catalog: Homepage marquee slider images (contains no PII)
+    match /marquee_images/{marqueeId} {
+      allow get: if isValidId(marqueeId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(marqueeId)
+        && isValidMarqueeImage(incoming());
+      allow update: if isAdmin()
+        && isValidId(marqueeId)
+        && isValidMarqueeImage(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['url', 'timestamp', 'deleted']);
+      allow delete: if isAdmin() && isValidId(marqueeId);
+    }
+
+    // Admin registry (strictly isolated)
+    match /admins/{uid} {
+      allow get: if isAdmin() && isValidId(uid);
+      allow list, create, update, delete: if false;
+    }
+  }
+}

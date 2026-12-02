@@ -12,7 +12,7 @@ import {
   deleteDoc,
   getDocs,
 } from "firebase/firestore";
-import { db } from "../firebase";
+import { db, handleFirebaseError, OperationType } from "../firebase";
 import { useAdmin } from "../context/AdminContext";
 
 const defaultImages = [
@@ -26,7 +26,7 @@ const defaultImages = [
 
 export default function Industries() {
   const [images, setImages] = useState<{ url: string; id: string }[]>(defaultImages);
-  const { isAdmin } = useAdmin();
+  const { isAdmin, isCloudAuthorized, signInAdminGoogle } = useAdmin();
   const [directUrl, setDirectUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -81,7 +81,7 @@ export default function Industries() {
           }
         });
 
-        // Save these to localStorage for persistence backup
+        // Always sync localStorage cache (including empty state after deletes)
         const allMarqueeItems: any[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
@@ -89,8 +89,10 @@ export default function Industries() {
             allMarqueeItems.push({ id: docSnap.id, ...data });
           }
         });
-        if (allMarqueeItems.length > 0) {
+        try {
           localStorage.setItem("vk_marquee_images", JSON.stringify(allMarqueeItems));
+        } catch {
+          // Ignore storage quota errors
         }
 
         // Combine custom marquee images with defaults that are not deleted
@@ -100,8 +102,12 @@ export default function Industries() {
 
         setImages(finalImages);
       },
-      () => {
-        // Fallback already handled by localStorage
+      (error) => {
+        try {
+          handleFirebaseError(error, OperationType.GET, "marquee_images");
+        } catch {
+          // Cached fallback already loaded
+        }
       },
     );
     return () => unsubscribe();
@@ -117,99 +123,92 @@ export default function Industries() {
     ...displayImages,
   ];
 
+  const ensureCloudAuth = async () => {
+    if (isCloudAuthorized) return true;
+    const res = await signInAdminGoogle();
+    if (!res.ok) {
+      setErrorMsg(res.error || "Admin Google sign-in required for cloud sync.");
+      return false;
+    }
+    return true;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
 
-    if (!directUrl.trim()) {
-      setErrorMsg("Please enter a valid image URL. / कृपया एक मान्य इमेज यूआरएल दर्ज करें।");
+    const cleanUrl = directUrl.trim();
+    if (!/^https?:\/\/.+/i.test(cleanUrl) || cleanUrl.length > 2048) {
+      setErrorMsg("Please enter a valid image link starting with https://");
       return;
     }
+
+    const authorized = await ensureCloudAuth();
+    if (!authorized) return;
 
     setUploading(true);
     try {
       const doorId = `marquee_${Date.now()}`;
-      const newImg = { url: directUrl.trim(), id: doorId };
+      const newImg = { url: cleanUrl, id: doorId };
 
       // 1. Optimistic state update
       setImages((prev) => {
-        const filtered = prev.filter(img => img.id !== doorId);
+        const filtered = prev.filter((img) => img.id !== doorId);
         return [newImg, ...filtered];
       });
 
-      // 2. Save to localStorage backup
-      try {
-        const savedMarquee = localStorage.getItem("vk_marquee_images");
-        let parsed: any[] = savedMarquee ? JSON.parse(savedMarquee) : [];
-        parsed = parsed.filter(p => p.id !== doorId);
-        parsed.push({ id: doorId, url: directUrl.trim(), timestamp: Date.now() });
-        localStorage.setItem("vk_marquee_images", JSON.stringify(parsed));
-      } catch (e) {
-        console.error("Local storage marquee save error:", e);
-      }
-
-      // 3. Trigger write to Firestore (resolves instantly due to persistent local cache, syncs in background)
+      // 2. Write to Firestore
       await setDoc(doc(db, "marquee_images", doorId), {
-        url: directUrl.trim(),
+        url: cleanUrl,
         timestamp: Date.now(),
       });
 
-      // Instantly clear the url and uploading state
+      // Clear url and uploading state
       setDirectUrl("");
       setUploading(false);
     } catch (error: any) {
-      console.error("Error adding direct link:", error);
-      setErrorMsg("Failed to add link: " + error.message);
+      try {
+        handleFirebaseError(error, OperationType.WRITE, "marquee_images");
+      } catch {
+        // Error logged with structured context
+      }
+      setErrorMsg("Failed to save image link. Please check permissions and try again.");
       setUploading(false);
     }
   };
 
   const handleDeleteSingle = async (id: string) => {
-    // Optimistic UI update: instantly remove from state to ensure < 2s removal
+    const authorized = await ensureCloudAuth();
+    if (!authorized) return;
+
+    // Optimistic UI update
     setImages((prev) => prev.filter((img) => img.id !== id));
 
-    // Update localStorage fallback
-    try {
-      const savedMarquee = localStorage.getItem("vk_marquee_images");
-      let parsed: any[] = savedMarquee ? JSON.parse(savedMarquee) : [];
-      const isDefault = defaultImages.some((d) => d.id === id);
-      
-      if (isDefault) {
-        parsed = parsed.filter(p => p.id !== id);
-        parsed.push({
-          id: id,
-          deleted: true,
-          timestamp: Date.now()
-        });
-      } else {
-        parsed = parsed.filter(p => p.id !== id);
-      }
-      localStorage.setItem("vk_marquee_images", JSON.stringify(parsed));
-    } catch (e) {
-      console.error("Local storage delete single error:", e);
-    }
-
     try {
       const isDefault = defaultImages.some((d) => d.id === id);
       if (isDefault) {
-        // Mark default image as deleted in Firestore so it is filtered out
         await setDoc(doc(db, "marquee_images", id), {
           deleted: true,
           timestamp: Date.now(),
         });
       } else {
-        // Delete custom image completely
         await deleteDoc(doc(db, "marquee_images", id));
       }
     } catch (error) {
-      console.error("Error deleting marquee image:", error);
+      try {
+        handleFirebaseError(error, OperationType.DELETE, `marquee_images/${id}`);
+      } catch {
+        // Error logged
+      }
+      setErrorMsg("Failed to delete image. Please try again.");
     }
   };
 
   const handleDeleteAll = async () => {
     if (!confirm("Delete all marquee images and restore defaults?")) return;
-    
-    // Clear localStorage
+    const authorized = await ensureCloudAuth();
+    if (!authorized) return;
+
     localStorage.removeItem("vk_marquee_images");
     setImages(defaultImages);
 
@@ -219,12 +218,16 @@ export default function Industries() {
         await deleteDoc(doc(db, "marquee_images", docSnap.id));
       }
     } catch (error) {
-      console.error("Error deleting:", error);
+      try {
+        handleFirebaseError(error, OperationType.DELETE, "marquee_images");
+      } catch {
+        // Error logged
+      }
     }
   };
 
   return (
-    <div className="w-full flex flex-col bg-black">
+    <div data-nosnippet className="w-full flex flex-col bg-black">
       <section className="bg-black w-full overflow-hidden pt-[18px] pb-[8px] m-0 flex items-center justify-center relative">
         <div className="flex w-max h-[480px] items-center">
           <motion.div
@@ -247,6 +250,8 @@ export default function Industries() {
                   className="w-full h-full object-cover select-none"
                   alt="VK Premium Door design repeat loop"
                   referrerPolicy="no-referrer"
+                  loading="eager"
+                  decoding="async"
                 />
               </div>
             ))}
@@ -265,10 +270,19 @@ export default function Industries() {
             className="w-full bg-zinc-950 px-6 py-10 sm:py-16 border-t border-zinc-900 text-left flex flex-col items-center"
           >
             <div className="w-full max-w-2xl flex flex-col gap-8">
-              <div className="border-b border-zinc-900 pb-4">
+              <div className="border-b border-zinc-900 pb-4 flex items-center justify-between gap-4">
                 <h3 className="text-sm font-bold uppercase tracking-[0.25em] text-white font-sans">
                   MANAGE HOMEPAGE SLIDER
                 </h3>
+                {!isCloudAuthorized && (
+                  <button
+                    type="button"
+                    onClick={ensureCloudAuth}
+                    className="px-3.5 py-2 rounded-lg bg-white text-black text-[10px] font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors cursor-pointer"
+                  >
+                    Connect Google Sync
+                  </button>
+                )}
               </div>
 
               {/* Active list with 1-click delete */}

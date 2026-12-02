@@ -51,41 +51,52 @@ export default function Navbar() {
   return (
     <>
       <header
-        className={`fixed left-0 top-0 z-[70] flex w-full items-center justify-between gap-3 px-6 sm:px-16 h-16 sm:h-20 pointer-events-none transition-all duration-700 ${isOpen ? "bg-transparent" : scrolled ? "bg-transparent" : "bg-gradient-to-b from-black/50 to-transparent"}`}
+        data-nosnippet
+        className={`fixed left-0 top-0 z-[70] flex w-full items-center justify-between gap-3 px-6 sm:px-16 h-16 sm:h-20 pointer-events-none transition-all duration-700 ${isOpen ? "bg-transparent" : scrolled ? "bg-transparent" : location.pathname === "/lookbook" ? "bg-gradient-to-b from-black/75 via-black/40 to-transparent" : "bg-gradient-to-b from-black/50 to-transparent"}`}
       >
         <div
-          className={`relative flex items-center h-full w-48 sm:w-56 transition-all duration-700 ease-out origin-left pointer-events-auto ${isOpen ? "" : scrollEffect}`}
+          className={`relative flex items-center h-full transition-all duration-700 ease-out origin-left pointer-events-auto ${isOpen ? "" : scrollEffect}`}
         >
           <Link
             to="/"
             onClick={() => setIsOpen(false)}
-            className="text-xl sm:text-2xl font-black tracking-tighter uppercase text-white w-full h-full flex items-center relative z-50"
+            className="flex items-center gap-2.5 sm:gap-3.5 h-full relative z-50 text-white"
           >
-            <AnimatePresence mode="wait">
-              {!showSince ? (
-                <motion.div
-                  key="vkdoor"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.5 }}
-                  className="absolute left-0 flex items-center whitespace-nowrap"
-                >
-                  VK DOOR
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="since"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.5 }}
-                  className="absolute left-0 flex items-center whitespace-nowrap"
-                >
-                  Since 1992
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <div className="w-12 h-12 sm:w-14 sm:h-14 overflow-hidden flex items-center justify-center shrink-0">
+              <img
+                src="/assets/aistudio/Gemini_Generated_Image_zdfqp3zdfqp3zdfq_366b39f9.png"
+                alt="VK Door Logo"
+                decoding="async"
+                className="w-full h-full object-contain scale-[1.42] [filter:brightness(0)_invert(1)] pointer-events-none select-none"
+              />
+            </div>
+            <div className="relative text-xl sm:text-2xl font-black tracking-tighter uppercase text-white w-32 sm:w-40 h-full flex items-center">
+              <AnimatePresence mode="wait">
+                {!showSince ? (
+                  <motion.div
+                    key="vkdoor"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.5 }}
+                    className="absolute left-0 flex items-center whitespace-nowrap"
+                  >
+                    VK DOOR
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="since"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.5 }}
+                    className="absolute left-0 flex items-center whitespace-nowrap"
+                  >
+                    Since 1992
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </Link>
         </div>
 
@@ -114,6 +125,7 @@ export default function Navbar() {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            data-nosnippet
             initial={{ y: "-100%" }}
             animate={{ y: 0 }}
             exit={{ y: "-100%" }}

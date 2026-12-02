@@ -21,6 +21,9 @@ interface DoorImage {
   deleted?: boolean;
 }
 
+const toDocId = (id: string) =>
+  id.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 128) || `VK_${Date.now()}`;
+
 const DEFAULT_LOOKBOOK_IMAGES: DoorImage[] = [
   {
     id: "VK 101",
@@ -86,7 +89,7 @@ const ImageLoad = ({
         onLoad={() => setLoaded(true)}
         onError={() => setLoaded(true)}
         referrerPolicy="no-referrer"
-        className={`w-full h-auto object-contain transition-opacity duration-700 relative z-10 ${loaded ? "opacity-100" : "opacity-0"}`}
+        className={`w-full h-auto object-contain transition-opacity duration-300 relative z-10 ${loaded ? "opacity-100" : "opacity-0"}`}
         loading={index < 6 ? "eager" : "lazy"}
         fetchPriority={index < 4 ? "high" : "auto"}
         decoding="async"
@@ -105,7 +108,7 @@ const ImageLoad = ({
 
 export default function LookbookPage() {
   const [images, setImages] = useState<DoorImage[]>(DEFAULT_LOOKBOOK_IMAGES);
-  const { isAdmin, setIsAdmin, showPinPrompt } = useAdmin();
+  const { isAdmin, setIsAdmin, showPinPrompt, isCloudAuthorized, signInAdminGoogle } = useAdmin();
   const [errorMsg, setErrorMsg] = useState("");
   const [uploading, setUploading] = useState(false);
   const [selectedImage, setSelectedImage] = useState<DoorImage | null>(null);
@@ -183,14 +186,14 @@ export default function LookbookPage() {
           const data = docSnap.data();
           if (data) {
             if (data.deleted === true) {
-              deletedIds.add(docSnap.id);
+              deletedIds.add(data.id || docSnap.id);
             } else if (data.id && data.url) {
               customDocs.push(data as DoorImage);
             }
           }
         });
 
-        // Save these to localStorage for persistence backup
+        // Always sync localStorage cache (including empty state after deletes)
         const allLookbookItems: DoorImage[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
@@ -198,8 +201,10 @@ export default function LookbookPage() {
             allLookbookItems.push(data as DoorImage);
           }
         });
-        if (allLookbookItems.length > 0) {
+        try {
           localStorage.setItem("vk_lookbook_doors", JSON.stringify(allLookbookItems));
+        } catch {
+          // Ignore storage quota errors
         }
 
         // Combine custom images with defaults, filtering out overridden or deleted ones
@@ -219,8 +224,11 @@ export default function LookbookPage() {
         setImages(combined);
       },
       (error) => {
-        handleFirebaseError(error, OperationType.GET, "lookbook_doors");
-        // Fallback already loaded from localStorage
+        try {
+          handleFirebaseError(error, OperationType.GET, "lookbook_doors");
+        } catch {
+          // Cached fallback already loaded
+        }
       },
     );
 
@@ -285,28 +293,48 @@ export default function LookbookPage() {
     return code;
   };
 
+  const ensureCloudAuth = async () => {
+    if (isCloudAuthorized) return true;
+    const res = await signInAdminGoogle();
+    if (!res.ok) {
+      setErrorMsg(res.error || "Admin Google sign-in required for cloud sync.");
+      return false;
+    }
+    return true;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
 
-    if (!directUrl.trim()) {
-      setErrorMsg("Please enter a valid image URL. / कृपया एक मान्य इमेज यूआरएल दर्ज करें।");
+    const cleanUrl = directUrl.trim();
+    if (!/^https?:\/\/.+/i.test(cleanUrl) || cleanUrl.length > 2048) {
+      setErrorMsg("Please enter a valid image link starting with https://");
       return;
     }
 
+    const rawCode = customCode.trim() || getNextCode();
+    if (rawCode.length > 64 || !/^[a-zA-Z0-9_\- ]+$/.test(rawCode)) {
+      setErrorMsg("Design code can only contain letters, numbers, spaces, - and _.");
+      return;
+    }
+
+    const authorized = await ensureCloudAuth();
+    if (!authorized) return;
+
     setUploading(true);
+    const firestoreDocId = toDocId(rawCode);
     try {
-      const doorId = customCode.trim() || getNextCode();
       const doorData: DoorImage = {
-        id: doorId,
-        url: directUrl.trim(),
+        id: rawCode,
+        url: cleanUrl,
         storagePath: "",
         timestamp: Date.now(),
       };
 
       // 1. Optimistic state update
       setImages((prev) => {
-        const filtered = prev.filter((img) => img.id !== doorId);
+        const filtered = prev.filter((img) => img.id !== rawCode);
         const combined = [doorData, ...filtered];
         combined.sort((a, b) => {
           const numA = parseInt(a.id.match(/\d+/)?.at(0) || "0", 10);
@@ -316,78 +344,58 @@ export default function LookbookPage() {
         return combined;
       });
 
-      // 2. Save to localStorage backup
-      try {
-        const savedLookbook = localStorage.getItem("vk_lookbook_doors");
-        let parsed: any[] = savedLookbook ? JSON.parse(savedLookbook) : [];
-        parsed = parsed.filter((p) => p.id !== doorId);
-        parsed.push(doorData);
-        localStorage.setItem("vk_lookbook_doors", JSON.stringify(parsed));
-      } catch (e) {
-        console.error("Local storage save error:", e);
-      }
+      // 2. Save to Firestore
+      await setDoc(doc(db, "lookbook_doors", firestoreDocId), doorData);
 
-      // 3. Save to Firestore (resolves instantly due to persistent local cache, background-syncs to cloud)
-      await setDoc(doc(db, "lookbook_doors", doorId), doorData);
-
-      // Instantly reset the input values and uploading state
+      // Reset inputs
       setDirectUrl("");
       setCustomCode("");
       setUploading(false);
     } catch (error: any) {
-      console.error("Error adding direct link:", error);
-      setErrorMsg("Failed to add link: " + error.message);
+      try {
+        handleFirebaseError(error, OperationType.WRITE, `lookbook_doors/${firestoreDocId}`);
+      } catch {
+        // Error logged with structured context
+      }
+      setErrorMsg("Failed to save design. Please check permissions and try again.");
       setUploading(false);
+    } finally {
+      activeCodeReservations.current.delete(rawCode);
     }
   };
 
   const handleDelete = async (id: string) => {
-    // Optimistic UI update: instantly remove from state to ensure < 2s removal
+    const authorized = await ensureCloudAuth();
+    if (!authorized) return;
+
+    // Optimistic UI update
     setImages((prev) => prev.filter((img) => img.id !== id));
 
-    // Update localStorage fallback
+    const firestoreDocId = toDocId(id);
     try {
-      const savedLookbook = localStorage.getItem("vk_lookbook_doors");
-      let parsed: any[] = savedLookbook ? JSON.parse(savedLookbook) : [];
       const isDefault = DEFAULT_LOOKBOOK_IMAGES.some((img) => img.id === id);
-      
       if (isDefault) {
-        parsed = parsed.filter(p => p.id !== id);
-        parsed.push({
+        await setDoc(doc(db, "lookbook_doors", firestoreDocId), {
           id: id,
           url: "",
+          storagePath: "",
           deleted: true,
           timestamp: Date.now(),
         });
       } else {
-        parsed = parsed.filter(p => p.id !== id);
-      }
-      localStorage.setItem("vk_lookbook_doors", JSON.stringify(parsed));
-    } catch (e) {
-      console.error("Local storage delete error:", e);
-    }
-
-    try {
-      const isDefault = DEFAULT_LOOKBOOK_IMAGES.some((img) => img.id === id);
-      if (isDefault) {
-        // For default images, mark them as deleted in Firestore so they don't show up
-        await setDoc(doc(db, "lookbook_doors", id), {
-          id: id,
-          url: "",
-          deleted: true,
-          timestamp: Date.now(),
-        });
-      } else {
-        // For custom images, we can delete them completely
-        await deleteDoc(doc(db, "lookbook_doors", id));
+        await deleteDoc(doc(db, "lookbook_doors", firestoreDocId));
       }
     } catch (error) {
-      handleFirebaseError(
-        error,
-        OperationType.DELETE,
-        `lookbook_doors/${id}`,
-      );
-      console.error("Delete error:", error);
+      try {
+        handleFirebaseError(
+          error,
+          OperationType.DELETE,
+          `lookbook_doors/${firestoreDocId}`,
+        );
+      } catch {
+        // Error logged
+      }
+      setErrorMsg("Failed to delete design. Please try again.");
     }
   };
 
@@ -400,7 +408,7 @@ export default function LookbookPage() {
   };
 
   return (
-    <div className="min-h-screen bg-bg relative selection:bg-brand selection:text-white">
+    <div data-nosnippet className="min-h-screen bg-bg relative selection:bg-brand selection:text-white">
       <div className="pt-32 pb-20 px-4 sm:px-6 max-w-7xl mx-auto">
         {/* Typographical Editorial Header */}
         <div className="grid md:grid-cols-12 gap-8 items-start justify-between pb-12 border-b border-divider/60 mb-16">
@@ -529,10 +537,19 @@ export default function LookbookPage() {
               transition={{ duration: 0.5 }}
               className="mt-16 w-full max-w-2xl mx-auto p-8 sm:p-12 bg-zinc-950 rounded-3xl border border-zinc-800/80 shadow-[0_24px_50px_rgba(0,0,0,0.8)] text-left flex flex-col gap-8"
             >
-              <div className="border-b border-zinc-900 pb-4">
+              <div className="border-b border-zinc-900 pb-4 flex items-center justify-between gap-4">
                 <h2 className="text-sm font-bold uppercase tracking-[0.25em] text-white font-sans">
                   UPLOAD NEW DESIGN
                 </h2>
+                {!isCloudAuthorized && (
+                  <button
+                    type="button"
+                    onClick={ensureCloudAuth}
+                    className="px-3.5 py-2 rounded-lg bg-white text-black text-[10px] font-bold uppercase tracking-widest hover:bg-zinc-200 transition-colors cursor-pointer"
+                  >
+                    Connect Google Sync
+                  </button>
+                )}
               </div>
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-6">

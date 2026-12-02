@@ -17,11 +17,35 @@ import LookbookPage from './components/LookbookPage';
 import LookbookSlider from './components/LookbookSlider';
 import { AdminProvider } from './context/AdminContext';
 import AdminPinModal from './components/AdminPinModal';
+import ErrorBoundary from './components/ErrorBoundary';
+
+function upsertMetaTag(attrName: 'name' | 'property', attrValue: string, content: string) {
+  let tag = document.querySelector(`meta[${attrName}="${attrValue}"]`) as HTMLMetaElement | null;
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attrName, attrValue);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute('content', content);
+}
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
 
   useEffect(() => {
+    const isHome = pathname === '/';
+    const robotsDirective = isHome ? 'index, follow, nositelinkssearchbox' : 'noindex, follow';
+
+    document.title = 'VK DOOR';
+    upsertMetaTag('name', 'description', 'Experienced Brand — All Things Wood, Under One Roof');
+    upsertMetaTag('name', 'robots', robotsDirective);
+    upsertMetaTag('name', 'googlebot', robotsDirective);
+
+    const canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (canonical) {
+      canonical.setAttribute('href', 'https://vkdoor.in/');
+    }
+
     if (hash) {
       setTimeout(() => {
         const element = document.querySelector(hash);
@@ -119,23 +143,25 @@ export default function App() {
   }, []);
 
   return (
-    <AdminProvider>
-      <Router>
-        <ScrollToTop />
-        <main className="font-sans relative selection:bg-brand selection:text-white bg-bg min-h-screen flex flex-col overflow-x-hidden">
-          <Navbar />
-          <div className="flex-1">
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="/lookbook" element={<LookbookPage />} />
-            </Routes>
-          </div>
-          <Footer />
-        </main>
-        <AdminPinModal />
-      </Router>
-    </AdminProvider>
+    <ErrorBoundary>
+      <AdminProvider>
+        <Router>
+          <ScrollToTop />
+          <main className="font-sans relative selection:bg-brand selection:text-white bg-bg min-h-screen flex flex-col overflow-x-hidden">
+            <Navbar />
+            <div className="flex-1">
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="/lookbook" element={<LookbookPage />} />
+              </Routes>
+            </div>
+            <Footer />
+          </main>
+          <AdminPinModal />
+        </Router>
+      </AdminProvider>
+    </ErrorBoundary>
   );
 }
