@@ -62,12 +62,12 @@ export default function Navbar() {
             onClick={() => setIsOpen(false)}
             className="flex items-center gap-2.5 sm:gap-3.5 h-full relative z-50 text-white"
           >
-            <div className="w-12 h-12 sm:w-14 sm:h-14 overflow-hidden flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0">
               <img
-                src="/assets/aistudio/Gemini_Generated_Image_zdfqp3zdfqp3zdfq_366b39f9.png"
-                alt="VK Door Logo"
+                src="/assets/aistudio/1796280954352_339e83e8.png"
+                alt="VK DOOR Logo"
                 decoding="async"
-                className="w-full h-full object-contain scale-[1.42] [filter:brightness(0)_invert(1)] pointer-events-none select-none"
+                className="w-full h-full object-contain pointer-events-none select-none"
               />
             </div>
             <div className="relative text-xl sm:text-2xl font-black tracking-tighter uppercase text-white w-32 sm:w-40 h-full flex items-center">
