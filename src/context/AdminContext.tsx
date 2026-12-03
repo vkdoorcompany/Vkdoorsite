@@ -51,9 +51,6 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage restrictions
     }
-    if (!val && auth.currentUser) {
-      signOut(auth).catch(() => {});
-    }
   };
 
   const signInAdminGoogle = async (): Promise<{ ok: boolean; error?: string }> => {
@@ -69,6 +66,20 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: true };
     } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'vkdoor.in';
+        return {
+          ok: false,
+          error: `Domain "${host}" is not authorized in Firebase Auth yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`,
+        };
+      }
+      if (code === 'auth/popup-blocked') {
+        return {
+          ok: false,
+          error: 'Browser blocked the Google sign-in popup. Please allow popups and try again.',
+        };
+      }
       return {
         ok: false,
         error: err?.message || 'Google sign-in failed. Please try again.',
