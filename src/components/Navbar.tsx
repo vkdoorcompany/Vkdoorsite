@@ -64,13 +64,14 @@ export default function Navbar() {
           >
             <div className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center shrink-0">
               <img
-                src="/assets/aistudio/1796280954352_339e83e8.png"
+                src="/assets/aistudio/primarylogo_6d771cac.png"
                 alt="VK DOOR Logo"
+                fetchPriority="high"
                 decoding="async"
                 className="w-full h-full object-contain pointer-events-none select-none"
               />
             </div>
-            <div className="relative text-xl sm:text-2xl font-black tracking-tighter uppercase text-white w-32 sm:w-40 h-full flex items-center">
+            <div data-nosnippet className="relative text-xl sm:text-2xl font-black tracking-tighter uppercase text-white w-32 sm:w-40 h-full flex items-center">
               <AnimatePresence mode="wait">
                 {!showSince ? (
                   <motion.div

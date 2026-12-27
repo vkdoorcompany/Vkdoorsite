@@ -276,7 +276,8 @@ export function Footer() {
   };
 
   return (
-    <footer data-nosnippet className="bg-bg relative font-light">
+    <footer className="bg-bg relative font-light">
+      <div data-nosnippet>
       <div className="border-t border-divider/60 px-6 sm:px-16 py-10 flex flex-col md:flex-row gap-8 justify-between items-center z-10 relative">
         <a href="mailto:info@vkdoor.in" className="text-xl font-light text-ink hover:text-brand transition-colors">
           info@vkdoor.in
@@ -310,6 +311,7 @@ export function Footer() {
         <p className="text-[20vw] font-black uppercase leading-none tracking-tighter text-black text-center transform scale-y-[1.1] sm:scale-y-[1.25] -translate-y-4">
           VK DOOR
         </p>
+      </div>
       </div>
     </footer>
   );

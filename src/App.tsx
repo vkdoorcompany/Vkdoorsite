@@ -37,7 +37,9 @@ function ScrollToTop() {
     const robotsDirective = isHome ? 'index, follow, nositelinkssearchbox' : 'noindex, follow';
 
     document.title = 'VK DOOR';
-    upsertMetaTag('name', 'description', 'Experienced Brand — All Things Wood, Under One Roof');
+    upsertMetaTag('name', 'description', 'Premium Wooden Doors Company');
+    upsertMetaTag('property', 'og:description', 'Premium Wooden Doors Company');
+    upsertMetaTag('name', 'twitter:description', 'Premium Wooden Doors Company');
     upsertMetaTag('name', 'robots', robotsDirective);
     upsertMetaTag('name', 'googlebot', robotsDirective);
 
@@ -147,19 +149,21 @@ export default function App() {
       <AdminProvider>
         <Router>
           <ScrollToTop />
-          <main className="font-sans relative selection:bg-brand selection:text-white bg-bg min-h-screen flex flex-col overflow-x-hidden">
-            <Navbar />
-            <div className="flex-1">
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/contact" element={<ContactPage />} />
-                <Route path="/lookbook" element={<LookbookPage />} />
-              </Routes>
-            </div>
-            <Footer />
-          </main>
-          <AdminPinModal />
+          <div data-nosnippet>
+            <main className="font-sans relative selection:bg-brand selection:text-white bg-bg min-h-screen flex flex-col overflow-x-hidden">
+              <Navbar />
+              <div className="flex-1" data-nosnippet>
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/about" element={<AboutPage />} />
+                  <Route path="/contact" element={<ContactPage />} />
+                  <Route path="/lookbook" element={<LookbookPage />} />
+                </Routes>
+              </div>
+              <Footer />
+            </main>
+            <AdminPinModal />
+          </div>
         </Router>
       </AdminProvider>
     </ErrorBoundary>
